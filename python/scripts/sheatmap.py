@@ -43,7 +43,7 @@ pastel = LinearSegmentedColormap.from_list(
 )
 
 # making heatmap
-plt.figure(figsize=(10, 12))
+plt.figure(figsize=(12, 10))
 
 plt.imshow(heat_zscore, cmap=pastel, aspect="auto",
            vmin=-2, vmax=2)
