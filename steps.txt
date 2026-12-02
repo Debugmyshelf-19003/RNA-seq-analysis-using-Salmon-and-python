@@ -1,8 +1,9 @@
 RNA-seq Final Project - Steps to Run the Scripts
 Dataset: GSE70283 (mouse liver regeneration)
 
+-----------------------------------
 STEP 1: Set up the project folder
----------------------------------
+-----------------------------------
 Clone or download the GitHub repository into your project storage on Expanse.
 Open the terminal in the main repository folder (not inside slurm/ or python/).
 
@@ -19,8 +20,9 @@ Internet access and sufficient project/scratch storage are needed for the
 SRA downloads, reference downloads and FASTQ conversion. Configure the SRA
 Toolkit cache for your account if needed.
 
+--------------------------------
 STEP 2: Download the SRA files
-------------------------------
+--------------------------------
 sbatch -A YOUR_ACCOUNT slurm/prefetch_allsrr.sh
 
 This downloads the nine SRA samples using prefetch.
@@ -30,8 +32,9 @@ Check your job using squeue -u "$USER" and the logs in sra_logs/.
 Wait for successful completion before starting Step 3. Check that all nine
 .sra files are present in the expected folders.
 
+------------------------------------
 STEP 3: Convert SRA files to FASTQ
-----------------------------------
+------------------------------------
 sbatch -A YOUR_ACCOUNT slurm/fastq_all9.sh
 
 If the script is named convert_fastq.sh in the repository, use:
@@ -42,8 +45,9 @@ compress the FASTQ files.
 Input: sra_downloads/<SRR>/<SRR>.sra
 Output: raw_fastq/<SRR>.fastq.gz (nine files)
 
+------------------------------------------------------------
 STEP 4: Download the reference and create the Salmon index
-----------------------------------------------------------
+------------------------------------------------------------
 sbatch -A YOUR_ACCOUNT slurm/salmon_index.sh
 
 This downloads the GENCODE mouse M39 reference transcriptome and matching
@@ -53,8 +57,9 @@ Output: mouse_reference/ and salmon_findex/
 This step can run independently of Steps 2 and 3. Wait until both the
 FASTQ conversion and index jobs are successfully completed before Step 5.
 
+-----------------------------------
 STEP 5: Run Salmon quantification
----------------------------------
+-----------------------------------
 sbatch -A YOUR_ACCOUNT slurm/salmon_outf.sh
 
 This quantifies transcript expression for the nine single-end RNA-seq
@@ -65,8 +70,9 @@ Output: salmon_quan/<SRR>/quant.sf (one file for each sample)
 Wait until quantification is finished for all nine samples. The logs and
 Salmon output metadata can also be used to check the mapping rates.
 
+----------------------
 STEP 6: Set up Python
----------------------
+----------------------
 Use a Python environment with pandas, numpy, matplotlib and scikit-learn.
 If requirements.txt is included, install the packages using:
 
@@ -79,8 +85,9 @@ On HPC, use an appropriate Python environment and compute resources
 according to the cluster's policy. Run the following commands from the
 main project folder with PROJECT_DIR set as in Step 1.
 
+----------------------------------------------------
 STEP 7: Create the TPM matrix and sample group CSV
--------------------------------------------------
+----------------------------------------------------
 python3 python/convert.py
 
 If the combining script is named combine_salmon_file.py, use:
@@ -98,8 +105,33 @@ The sample groups used in my project are:
   PBS_PHx:  SRR2078807, SRR2078809, SRR2078811
   ASO1_PHx: SRR2078819, SRR2078821, SRR2078823
 
+---------------------------------------------
+* Unzipping the TPM matrix from the GitHub :
+---------------------------------------------
+The salmon_tpm_matrix.csv.gz and sample_groups.csv files
+are provided in the python_analysis folder on GitHub.
+
+The TPM matrix was compressed using gzip due to the
+GitHub file size limit.
+
+Before running the Python analysis, decompress the TPM
+matrix by running the following command from the main
+project directory:
+
+gunzip -k python_analysis/salmon_tpm_matrix.csv.gz
+
+The -k option keeps the original compressed file.
+
+If the salmon_tpm_matrix.csv and sample_groups.csv files
+are available, the previous Slurm steps and TPM matrix
+generation step can be skipped.
+
+The PCA, heatmap, and sample correlation scripts can then
+be run directly using these two CSV files.
+
+-----------------
 STEP 8: Run PCA
----------------
+-----------------
 python3 python/salmon_pca.py
 
 This filters low-expression transcripts, log-transforms the TPM values
@@ -107,15 +139,17 @@ and performs PCA using the top 2,000 most variable transcripts.
 Output: python_analysis/pca_results.csv
         python_analysis/salmon_pca.png
 
+---------------------------------------
 STEP 9: Create the expression heatmap
--------------------------------------
+---------------------------------------
 python3 python/salmon_heatmap.py
 
 This creates a heatmap of the top 50 most variable transcripts.
 Output: python_analysis/salmon_heatmap.png
 
+------------------------------------------
 STEP 10: Run sample correlation analysis
-----------------------------------------
+------------------------------------------
 python3 python/sample_correlation.py
 
 This compares the transcript expression patterns between the samples.
@@ -125,8 +159,9 @@ Output: python_analysis/sample_correlation.csv
 Steps 8, 9 and 10 can run independently once the two CSV files from Step 7
 are available. All three scripts use those same two files.
 
-IMPORTANT NOTES
----------------
+---------------------
+** IMPORTANT NOTES **
+---------------------
 - If the TPM matrix and sample group CSV already exist, place both inside
   python_analysis/. Steps 2-5 and 7 can then be skipped, and the Python
   analysis can be run directly after setting up the environment.
