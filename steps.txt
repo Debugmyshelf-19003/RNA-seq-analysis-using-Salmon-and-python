@@ -1,0 +1,146 @@
+RNA-seq Final Project - Steps to Run the Scripts
+Dataset: GSE70283 (mouse liver regeneration)
+
+STEP 1: Set up the project folder
+---------------------------------
+Clone or download the GitHub repository into your project storage on Expanse.
+Open the terminal in the main repository folder (not inside slurm/ or python/).
+
+export PROJECT_DIR="$PWD"
+mkdir -p sra_logs python_analysis
+
+Replace YOUR_ACCOUNT in the commands below with your own Slurm allocation.
+If a script contains #SBATCH -A YOUR_ALLOCATION, replace that placeholder
+as well, or override it using sbatch -A as shown below.
+
+The Slurm scripts load the required modules for SRA Toolkit (2.10.9) and
+Salmon (0.14.1). Make sure these modules are available on your system.
+Internet access and sufficient project/scratch storage are needed for the
+SRA downloads, reference downloads and FASTQ conversion. Configure the SRA
+Toolkit cache for your account if needed.
+
+STEP 2: Download the SRA files
+------------------------------
+sbatch -A YOUR_ACCOUNT slurm/prefetch_allsrr.sh
+
+This downloads the nine SRA samples using prefetch.
+Output: sra_downloads/<SRR>/<SRR>.sra
+
+Check your job using squeue -u "$USER" and the logs in sra_logs/.
+Wait for successful completion before starting Step 3. Check that all nine
+.sra files are present in the expected folders.
+
+STEP 3: Convert SRA files to FASTQ
+----------------------------------
+sbatch -A YOUR_ACCOUNT slurm/fastq_all9.sh
+
+If the script is named convert_fastq.sh in the repository, use:
+sbatch -A YOUR_ACCOUNT slurm/convert_fastq.sh
+
+This uses fasterq-dump to convert the SRA files into FASTQ and gzip to
+compress the FASTQ files.
+Input: sra_downloads/<SRR>/<SRR>.sra
+Output: raw_fastq/<SRR>.fastq.gz (nine files)
+
+STEP 4: Download the reference and create the Salmon index
+----------------------------------------------------------
+sbatch -A YOUR_ACCOUNT slurm/salmon_index.sh
+
+This downloads the GENCODE mouse M39 reference transcriptome and matching
+annotation and creates the Salmon index using the transcriptome.
+Output: mouse_reference/ and salmon_findex/
+
+This step can run independently of Steps 2 and 3. Wait until both the
+FASTQ conversion and index jobs are successfully completed before Step 5.
+
+STEP 5: Run Salmon quantification
+---------------------------------
+sbatch -A YOUR_ACCOUNT slurm/salmon_outf.sh
+
+This quantifies transcript expression for the nine single-end RNA-seq
+samples using the FASTQ files and Salmon index.
+Input: raw_fastq/ and salmon_findex/
+Output: salmon_quan/<SRR>/quant.sf (one file for each sample)
+
+Wait until quantification is finished for all nine samples. The logs and
+Salmon output metadata can also be used to check the mapping rates.
+
+STEP 6: Set up Python
+---------------------
+Use a Python environment with pandas, numpy, matplotlib and scikit-learn.
+If requirements.txt is included, install the packages using:
+
+python3 -m pip install -r requirements.txt
+
+Otherwise, install them in your Python environment using:
+python3 -m pip install pandas numpy matplotlib scikit-learn
+
+On HPC, use an appropriate Python environment and compute resources
+according to the cluster's policy. Run the following commands from the
+main project folder with PROJECT_DIR set as in Step 1.
+
+STEP 7: Create the TPM matrix and sample group CSV
+-------------------------------------------------
+python3 python/convert.py
+
+If the combining script is named combine_salmon_file.py, use:
+python3 python/combine_salmon_file.py
+
+This reads the TPM column from the nine quant.sf files, combines the TPM
+values by transcript ID and creates the sample group table.
+
+Output:
+  python_analysis/salmon_tpm_matrix.csv
+  python_analysis/sample_groups.csv
+
+The sample groups used in my project are:
+  PBS_Sham: SRR2078801, SRR2078803, SRR2078805
+  PBS_PHx:  SRR2078807, SRR2078809, SRR2078811
+  ASO1_PHx: SRR2078819, SRR2078821, SRR2078823
+
+STEP 8: Run PCA
+---------------
+python3 python/salmon_pca.py
+
+This filters low-expression transcripts, log-transforms the TPM values
+and performs PCA using the top 2,000 most variable transcripts.
+Output: python_analysis/pca_results.csv
+        python_analysis/salmon_pca.png
+
+STEP 9: Create the expression heatmap
+-------------------------------------
+python3 python/salmon_heatmap.py
+
+This creates a heatmap of the top 50 most variable transcripts.
+Output: python_analysis/salmon_heatmap.png
+
+STEP 10: Run sample correlation analysis
+----------------------------------------
+python3 python/sample_correlation.py
+
+This compares the transcript expression patterns between the samples.
+Output: python_analysis/sample_correlation.csv
+        python_analysis/sample_correlation.png
+
+Steps 8, 9 and 10 can run independently once the two CSV files from Step 7
+are available. All three scripts use those same two files.
+
+IMPORTANT NOTES
+---------------
+- If the TPM matrix and sample group CSV already exist, place both inside
+  python_analysis/. Steps 2-5 and 7 can then be skipped, and the Python
+  analysis can be run directly after setting up the environment.
+- The SRR IDs and group names are currently specified in the scripts. To
+  create a TPM matrix for different samples, change the sample IDs and
+  group names in the combining script. If starting from raw data, also
+  change the SRR lists in the download, conversion and quantification
+  scripts.
+- The PCA plot uses the original three group labels, and the expression
+  heatmap uses group boundaries for three groups of three samples. These
+  plotting settings should also be adjusted if group names, group sizes
+  or group order change.
+- The original project was run on SDSC Expanse. The personal project
+  paths and allocation settings were modified for GitHub, but the full
+  modified workflow has not been rerun on Expanse from start to finish.
+- These steps are for running the individual scripts manually rather
+  than using a single automated master pipeline.
